@@ -160,6 +160,12 @@ target_link_libraries(fakeinput
         dl
 )
 
+# Memory management core for 8 GB devices (loaded via LD_PRELOAD).
+# Budget (zRAM pageout) and sparse pagefile are independent controls.
+add_library(winlator_mem SHARED winlator/winlator_mem.c)
+target_compile_options(winlator_mem PRIVATE -Wall -Wextra)
+target_link_libraries(winlator_mem dl)
+
 # Keep the Pypetto DisplayX/EGL target above untouched.  The optional Vulkan
 # renderer is a separate JNI library so selecting it cannot change the native
 # presentation path used by DisplayX or EGL.
