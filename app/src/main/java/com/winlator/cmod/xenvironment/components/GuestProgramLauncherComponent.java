@@ -477,6 +477,33 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             }
         }
 
+        /* Memory Core v0.2.9: first in LD_PRELOAD; settings override custom env. */
+        boolean memBudget = container == null || container.getMemBudget();
+        boolean memPagefile = container == null || container.getMemPagefile();
+        if (memBudget || memPagefile) {
+            File memDest = new File(imageFs.getLibDir(), "libwinlator_mem.so");
+            File memSrc = new File(nativeLibDir, "libwinlator_mem.so");
+            try {
+                if (memSrc.isFile()) {
+                    boolean copy = !memDest.isFile() || memDest.length() != memSrc.length()
+                            || memDest.lastModified() != memSrc.lastModified();
+                    if (copy) { FileUtils.copy(memSrc, memDest); memDest.setLastModified(memSrc.lastModified()); }
+                } else Log.e("GuestLauncher", "libwinlator_mem.so NOT FOUND in APK");
+            } catch (Exception e) { Log.e("GuestLauncher", "Failed to copy libwinlator_mem.so: " + e.getMessage()); }
+            if (memDest.isFile() && !ld_preload.contains(memDest.getAbsolutePath()))
+                ld_preload = memDest.getAbsolutePath() + (ld_preload.isEmpty() ? "" : ":" + ld_preload);
+            File pfDir = new File(imageFs.getRootDir(), "usr/var/cache/winlator-mem"); pfDir.mkdirs();
+            File stateDir = new File(environment.getContext().getFilesDir(), "winlator-mem"); stateDir.mkdirs();
+            execEnvVars.put("WINLATOR_MEM_BUDGET", memBudget ? "1" : "0");
+            execEnvVars.put("WINLATOR_MEM_BUDGET_MB", String.valueOf(container != null ? container.getMemBudgetMb() : 6144));
+            execEnvVars.put("WINLATOR_MEM_PAGEFILE", memPagefile ? "1" : "0");
+            execEnvVars.put("WINLATOR_MEM_PAGEFILE_MB", String.valueOf(container != null ? container.getMemPagefileMb() : 4096));
+            execEnvVars.put("WINLATOR_MEM_PAGEFILE_DIR", pfDir.getAbsolutePath());
+            execEnvVars.put("WINLATOR_MEM_STATUS_DIR", stateDir.getAbsolutePath());
+            execEnvVars.put("WINLATOR_MEM_LOG", new File(stateDir, "core.log").getAbsolutePath());
+            Log.d("GuestLauncher", "Memory Core v0.2.9: budget=" + memBudget + " pagefile=" + memPagefile);
+        }
+
         Log.d("GuestLauncher", "Final LD_PRELOAD: " + ld_preload);
         execEnvVars.put("LD_PRELOAD", ld_preload);
 

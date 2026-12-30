@@ -1,0 +1,70 @@
+name: Winlator 8 GB Memory Core v0.2.9
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/memory-core-8gb-v0.2.9
+permissions:
+  contents: read
+jobs:
+  native-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Memory Core v0.2.9 host regression suite
+        run: bash .github/scripts/test-memory-core.sh
+  build-arm64:
+    needs: native-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: android-actions/setup-android@v3
+      - name: Install Android 35 and NDK r29
+        run: sdkmanager "platforms;android-35" "ndk;29.0.14206865"
+      - name: Restore Memory Core source
+        run: bash .github/scripts/prepare-memory-core.sh
+      - name: Build ARM64 debug APK
+        run: >-
+          bash gradlew assembleDebug --no-daemon --max-workers=2
+          -PappId=com.winlator.cmod
+          -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
+          -Pkotlin.compiler.execution.strategy=in-process
+          --no-configuration-cache --stacktrace
+      - name: Verify Memory Core is packaged in APK
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk -type f -name '*.apk' -path '*/debug/*' -print -quit)"
+          test -n "$APK"
+          python3 - "$APK" <<'PY'
+          import sys, zipfile
+          apk = sys.argv[1]
+          with zipfile.ZipFile(apk) as z:
+              names = z.namelist()
+              target = "lib/arm64-v8a/libwinlator_mem.so"
+              assert target in names, f"{target} missing from {apk}"
+              info = z.getinfo(target)
+              assert info.file_size > 20000, f"unexpectedly small native library: {info.file_size}"
+              print(f"APK: {apk}")
+              print(f"Verified {target}: {info.file_size} bytes")
+          PY
+          mkdir -p dist
+          cp "$APK" dist/Winlator-Ludashi-8GB-Memory-Core-v0.2.9-arm64.apk
+          sha256sum dist/*.apk | tee dist/SHA256SUMS.txt
+      - name: Upload ARM64 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Winlator-Ludashi-8GB-Memory-Core-v0.2.9-arm64
+          path: |
+            dist/*.apk
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30

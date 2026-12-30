@@ -113,6 +113,11 @@ internal fun ContainerRuntimePane(
     var wineRenderer by remember { mutableStateOf(readConfig(wrapperConfig, "renderer", ',').ifBlank { "vulkan" }) }
     var videoMemory by remember { mutableStateOf(readConfig(wrapperConfig, "videoMemorySize", ',').ifBlank { "2048" }) }
 
+    var memBudget by remember { mutableStateOf(container.getMemBudget()) }
+    var memBudgetMb by remember { mutableStateOf(container.getMemBudgetMb().toString()) }
+    var memPagefile by remember { mutableStateOf(container.getMemPagefile()) }
+    var memPagefileMb by remember { mutableStateOf(container.getMemPagefileMb().toString()) }
+
     var emulator by remember {
         mutableStateOf(if (!arm64) "Box64" else if (container.getEmulator().equals("FEXCore", true)) "FEXCore" else "WOWBox64")
     }
@@ -315,6 +320,25 @@ internal fun ContainerRuntimePane(
                     SettingsDivider(); SettingChoice(uiStr(R.string.offscreen_rendering_mode), offscreenMode, listOf("fbo", "backbuffer")) { offscreenMode = it; saveWrapper("OffscreenRenderingMode", it) }
                     SettingsDivider(); SettingChoice(uiStr(R.string.ui_wine_renderer), wineRenderer, listOf("vulkan", "gl")) { wineRenderer = it; saveWrapper("renderer", it) }
                     SettingsDivider(); SettingText(uiStr(R.string.ui_video_memory), videoMemory) { videoMemory = it.filter(Char::isDigit).take(6); saveWrapper("videoMemorySize", videoMemory) }
+                }
+            }
+            SettingsCard {
+                Text("Memory (8 GB)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                SettingsDivider()
+                SettingToggle("Memory budget", memBudget) { memBudget = it; container.setMemBudget(it); container.saveData() }
+                if (memBudget) {
+                    SettingsDivider()
+                    SettingChoice("Budget (MB)", memBudgetMb, listOf("4096", "5120", "6144", "7168")) {
+                        memBudgetMb = it; container.setMemBudgetMb(it.toInt()); container.saveData()
+                    }
+                }
+                SettingsDivider()
+                SettingToggle("Sparse pagefile", memPagefile) { memPagefile = it; container.setMemPagefile(it); container.saveData() }
+                if (memPagefile) {
+                    SettingsDivider()
+                    SettingChoice("Pagefile (MB)", memPagefileMb, listOf("1024", "2048", "4096", "6144", "8192")) {
+                        memPagefileMb = it; container.setMemPagefileMb(it.toInt()); container.saveData()
+                    }
                 }
             }
             SettingsCard {

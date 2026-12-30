@@ -153,6 +153,22 @@ public class Container {
     public boolean getRendererSwapRB() { return rendererSwapRB; }
     public void setRendererSwapRB(boolean v) { this.rendererSwapRB = v; }
 
+    /* Memory Core: budget and sparse pagefile are independent controls. */
+    public boolean getMemBudget() { return !"0".equals(getExtra("memBudget", "1")); }
+    public void setMemBudget(boolean v) { putExtra("memBudget", v ? "1" : "0"); }
+    public int getMemBudgetMb() {
+        try { return Integer.parseInt(getExtra("memBudgetMb", "6144")); }
+        catch (NumberFormatException e) { return 6144; }
+    }
+    public void setMemBudgetMb(int v) { putExtra("memBudgetMb", String.valueOf(v)); }
+    public boolean getMemPagefile() { return !"0".equals(getExtra("memPagefile", "1")); }
+    public void setMemPagefile(boolean v) { putExtra("memPagefile", v ? "1" : "0"); }
+    public int getMemPagefileMb() {
+        try { return Integer.parseInt(getExtra("memPagefileMb", "4096")); }
+        catch (NumberFormatException e) { return 4096; }
+    }
+    public void setMemPagefileMb(int v) { putExtra("memPagefileMb", String.valueOf(v)); }
+
     public boolean getUseDisplayX() {
         return "1".equals(getExtra("useDisplayX", "1"));
     }

@@ -160,6 +160,11 @@ target_link_libraries(fakeinput
         dl
 )
 
+# Memory Core v0.2.9 for 8 GB devices. Loaded via LD_PRELOAD.
+add_library(winlator_mem SHARED winlator/winlator_mem.c)
+target_compile_options(winlator_mem PRIVATE -Wall -Wextra)
+target_link_libraries(winlator_mem dl)
+
 
 # Keep the Pypetto DisplayX/EGL target above untouched.  The optional Vulkan
 # renderer is a separate JNI library so selecting it cannot change the native
