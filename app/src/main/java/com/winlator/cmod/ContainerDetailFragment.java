@@ -705,6 +705,16 @@ public class ContainerDetailFragment extends Fragment implements DXVKConfigDialo
 
         createWineConfigurationTab(view);
         final EnvVarsView envVarsView = createEnvVarsTab(view);
+        final CheckBox cbMemoryCore = view.findViewById(R.id.CBMemoryCore);
+        final EditText etMemoryBudget = view.findViewById(R.id.ETMemoryBudget);
+        final EditText etMemoryPagefile = view.findViewById(R.id.ETMemoryPagefile);
+        EnvVars savedMemoryVars = new EnvVars(isEditMode() ? container.getEnvVars() : Container.DEFAULT_ENV_VARS);
+        cbMemoryCore.setChecked("1".equals(savedMemoryVars.get("WINLATOR_MEM_BUDGET"))
+                && "1".equals(savedMemoryVars.get("WINLATOR_MEM_PAGEFILE")));
+        etMemoryBudget.setText(savedMemoryVars.get("WINLATOR_MEM_BUDGET_MB").isEmpty()
+                ? "6144" : savedMemoryVars.get("WINLATOR_MEM_BUDGET_MB"));
+        etMemoryPagefile.setText(savedMemoryVars.get("WINLATOR_MEM_PAGEFILE_MB").isEmpty()
+                ? "4096" : savedMemoryVars.get("WINLATOR_MEM_PAGEFILE_MB"));
         createWinComponentsTab(view, isEditMode() ? container.getWinComponents() : Container.DEFAULT_WINCOMPONENTS);
         com.winlator.cmod.widget.CodecsSettingsView.attach(view,
                 isEditMode() ? container.getBuiltinDecoder() : "gstreamer",
@@ -733,7 +743,43 @@ public class ContainerDetailFragment extends Fragment implements DXVKConfigDialo
 
                 String name = etName.getText().toString();
                 String screenSize = getScreenSize(view);
-                String envVars = envVarsView.getEnvVars();
+                EnvVars memoryEnvVars = new EnvVars(envVarsView.getEnvVars());
+                String memoryLibrary = new File(context.getApplicationInfo().nativeLibraryDir,
+                        "libwinlator_mem.so").getAbsolutePath();
+                String existingPreload = memoryEnvVars.get("LD_PRELOAD");
+                if (cbMemoryCore.isChecked()) {
+                    String budget = etMemoryBudget.getText().toString().trim();
+                    String pagefile = etMemoryPagefile.getText().toString().trim();
+                    if (budget.isEmpty() || pagefile.isEmpty()
+                            || Integer.parseInt(budget) < 256 || Integer.parseInt(pagefile) < 256) {
+                        Toast.makeText(context, "Memory budget e pagefile devem ser de pelo menos 256 MB.",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    memoryEnvVars.put("WINLATOR_MEM_BUDGET", "1");
+                    memoryEnvVars.put("WINLATOR_MEM_PAGEFILE", "1");
+                    memoryEnvVars.put("WINLATOR_MEM_BUDGET_MB", budget);
+                    memoryEnvVars.put("WINLATOR_MEM_PAGEFILE_MB", pagefile);
+                    memoryEnvVars.put("WINLATOR_MEM_PAGEFILE_DIR",
+                            new File(context.getFilesDir(), "memory-core").getAbsolutePath());
+                    if (!existingPreload.contains(memoryLibrary)) {
+                        memoryEnvVars.put("LD_PRELOAD", memoryLibrary
+                                + (existingPreload.isEmpty() ? "" : ":" + existingPreload));
+                    }
+                } else {
+                    memoryEnvVars.remove("WINLATOR_MEM_BUDGET");
+                    memoryEnvVars.remove("WINLATOR_MEM_PAGEFILE");
+                    memoryEnvVars.remove("WINLATOR_MEM_BUDGET_MB");
+                    memoryEnvVars.remove("WINLATOR_MEM_PAGEFILE_MB");
+                    memoryEnvVars.remove("WINLATOR_MEM_PAGEFILE_DIR");
+                    if (existingPreload.contains(memoryLibrary)) {
+                        String cleaned = existingPreload.replace(memoryLibrary, "")
+                                .replaceAll("^:+|:+$", "").replaceAll(":+", ":");
+                        if (cleaned.isEmpty()) memoryEnvVars.remove("LD_PRELOAD");
+                        else memoryEnvVars.put("LD_PRELOAD", cleaned);
+                    }
+                }
+                String envVars = memoryEnvVars.toString();
                 String graphicsDriver = StringUtils.parseIdentifier(sGraphicsDriver.getSelectedItem());
                 String graphicsDriverConfig = vGraphicsDriverConfig.getTag().toString();
                 HashMap<String, String> config = GraphicsDriverConfigDialog
