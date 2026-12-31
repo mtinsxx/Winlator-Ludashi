@@ -92,13 +92,16 @@ t = p.read_bytes()
 if b"wm_pf_try" not in t:
     code = rb'''#if defined(__ANDROID__) || defined(WM_PF_TEST)
 #include <sys/syscall.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
 #ifndef MADV_REMOVE
 #define MADV_REMOVE 9
 #endif
-#define WM_PF_RANGES 256
+#define WM_PF_RANGES 16384
+#define WM_PF_SPAN (256ull << 30)   /* sparse: offsets cost no disk */
 static struct { uintptr_t lo, hi; } wm_pf_range[WM_PF_RANGES];
 static _Atomic int wm_pf_count;
-static _Atomic uint64_t wm_pf_used;
+static _Atomic uint64_t wm_pf_used;   /* next free offset, never reused */
 static int wm_pf_file = -1, wm_pf_owner;
 
 static void *wm_pf_try(void *addr, size_t len, int prot, int flags, int fd) {
@@ -119,14 +122,20 @@ static void *wm_pf_try(void *addr, size_t len, int prot, int flags, int fd) {
                              O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
         if (f < 0) { errno = saved; return MAP_FAILED; }
         unlink(path);
-        if (ftruncate(f, (off_t)cap) != 0) { close(f); errno = saved; return MAP_FAILED; }
+        if (ftruncate(f, (off_t)WM_PF_SPAN) != 0) { close(f); errno = saved; return MAP_FAILED; }
         wm_pf_file = f;
         wm_pf_owner = (int)getpid();
         atomic_store(&wm_pf_used, 0);
     }
+    /* Wine reserves far more than it touches: limit real disk blocks, not reservations. */
+    struct stat st;
+    struct statvfs vfs;
+    if (fstat(wm_pf_file, &st) != 0 || (uint64_t)st.st_blocks * 512 >= cap ||
+        fstatvfs(wm_pf_file, &vfs) != 0 ||
+        (uint64_t)vfs.f_bavail * vfs.f_frsize < (2ull << 30)) { errno = saved; return MAP_FAILED; }
     uint64_t off = atomic_fetch_add(&wm_pf_used, size);
     int slot = atomic_fetch_add(&wm_pf_count, 1);
-    if (off + size > cap || slot >= WM_PF_RANGES) { errno = saved; return MAP_FAILED; }
+    if (off + size > WM_PF_SPAN || slot >= WM_PF_RANGES) { errno = saved; return MAP_FAILED; }
     void *p = (void *)syscall(SYS_mmap, addr, len, prot,
                               (flags & ~(MAP_PRIVATE | MAP_ANONYMOUS)) | MAP_SHARED,
                               wm_pf_file, (off_t)off);
