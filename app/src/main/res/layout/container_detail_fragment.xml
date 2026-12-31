@@ -629,6 +629,51 @@
                 android:orientation="vertical"
                 android:visibility="gone">
 
+                <LinearLayout
+                    style="@style/ContainerDetailCard"
+                    android:orientation="vertical">
+
+                    <CheckBox
+                        android:id="@+id/CBMemoryCore"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Memory Core (8 GB)"
+                        android:textSize="16sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Memory budget (MB)" />
+
+                    <EditText
+                        style="@style/AppTheme"
+                        android:id="@+id/ETMemoryBudget"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="number"
+                        android:text="6144" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Sparse pagefile (MB)" />
+
+                    <EditText
+                        style="@style/AppTheme"
+                        android:id="@+id/ETMemoryPagefile"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="number"
+                        android:text="4096" />
+                </LinearLayout>
+
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
                 <com.winlator.cmod.widget.EnvVarsView
                     android:id="@+id/EnvVarsView"
                     android:layout_width="match_parent"
