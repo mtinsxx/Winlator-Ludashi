@@ -27,7 +27,7 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
       - name: Install Android 35 and NDK r29
         run: sdkmanager "platforms;android-35" "ndk;29.0.14206865"
       - name: Restore Memory Core source
