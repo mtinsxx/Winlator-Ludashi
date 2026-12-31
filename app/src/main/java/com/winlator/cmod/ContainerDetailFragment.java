@@ -748,6 +748,18 @@ public class ContainerDetailFragment extends Fragment implements DXVKConfigDialo
                         "libwinlator_mem.so").getAbsolutePath();
                 String existingPreload = memoryEnvVars.get("LD_PRELOAD");
                 if (cbMemoryCore.isChecked()) {
+                    File memoryLibraryFile = new File(memoryLibrary);
+                    if (!memoryLibraryFile.isFile()) {
+                        Toast.makeText(context, "Memory Core não está incluído neste APK.",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    File memoryDirectory = new File(context.getFilesDir(), "memory-core");
+                    if (!memoryDirectory.isDirectory() && !memoryDirectory.mkdirs()) {
+                        Toast.makeText(context, "Não foi possível criar a pasta do Memory Core.",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
                     String budget = etMemoryBudget.getText().toString().trim();
                     String pagefile = etMemoryPagefile.getText().toString().trim();
                     if (budget.isEmpty() || pagefile.isEmpty()
