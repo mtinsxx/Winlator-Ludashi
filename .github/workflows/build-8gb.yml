@@ -37,6 +37,10 @@ jobs:
           key: native-tools-${{ runner.os }}-${{ hashFiles('.github/scripts/prepare-native-tools.sh') }}
       - name: Prepare native tools without apt
         run: bash .github/scripts/prepare-native-tools.sh
+      - name: Install Rust Android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
       - name: Restore Memory Core source
         run: bash .github/scripts/prepare-memory-core.sh
       - name: Build ARM64 debug APK
