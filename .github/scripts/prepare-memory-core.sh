@@ -23,3 +23,22 @@ if b"MemoryCoreCard(" not in t:
     card = b's.editing?.let { c -> item(key = "compatibility-memory") { MemoryCoreCard(c) } }\n            '
     p.write_bytes(t.replace(anchor, card + anchor))
 PY
+
+# Put the Memory Core log in a visible folder: <internal storage>/Winlator/memoria
+python3 - <<'PY'
+import pathlib
+p = pathlib.Path("app/src/main/java/com/winlator/cmod/xenvironment/components/GuestProgramLauncherComponent.java")
+t = p.read_bytes()
+if b"launcher.txt" not in t:
+    old = b'new File(environment.getContext().getFilesDir(), "winlator-mem")'
+    new = b'new File(android.os.Environment.getExternalStorageDirectory(), "Winlator/memoria")'
+    assert t.count(old) == 1, "state dir anchor not found"
+    t = t.replace(old, new)
+    anchor = b'Log.d("GuestLauncher", "Memory Core v0.2.9: budget="'
+    assert t.count(anchor) == 1, "log anchor not found"
+    marker = (b'FileUtils.writeString(new File(stateDir, "launcher.txt"), "budget=" + memBudget\n'
+              b'                    + "\\npagefile=" + memPagefile\n'
+              b'                    + "\\nlib=" + memDest.isFile()\n'
+              b'                    + "\\nLD_PRELOAD=" + ld_preload + "\\n");\n            ')
+    p.write_bytes(t.replace(anchor, marker + anchor))
+PY
