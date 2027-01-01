@@ -17,7 +17,9 @@ O que faz: tira o cartao antigo (aba de variaveis de ambiente, checkbox
 Memory Core + campos de texto Budget/Pagefile) e coloca o cartao aprovado:
 rotulo "Memoria" igual aos outros rotulos, botao de informacao ao lado do
 escrito, interruptor Modo 8 GB (ligado por padrao em container novo) e
-lista Pagefile (MB) 1024/2048/4096/6144/8192 (padrao 4096), visivel so com
+lista Pagefile (MB) 1024/2048/4096/6144/8192/10240/12288/16384/
+20480/24576 (padrao 4096, teto 24 GB; motor sem teto interno, arquivo
+esparso so ocupa o gravado e o uso e limitado pelo espaco livre real), visivel so com
 o Modo ligado. Posicao: logo depois do driver grafico, no container e no
 atalho do jogo; no atalho, o que for salvo manda no container pra aquele
 jogo (sem salvar, vale o container). Sem botoes de budget/liberacao/
@@ -39,6 +41,12 @@ CDX = ROOT / "app/src/main/res/layout/container_detail_fragment.xml"
 SSD = ROOT / "app/src/main/java/com/winlator/cmod/contentdialog/ShortcutSettingsDialog.java"
 SSX = ROOT / "app/src/main/res/layout/shortcut_settings_dialog.xml"
 MARKER = "NEXTRIX etapa 3"
+OLD_LIST_JAVA = '{"1024", "2048", "4096", "6144", "8192"}'
+NEW_LIST_JAVA = ('{"1024", "2048", "4096", "6144", "8192", "10240", "12288", '
+                 '"16384", "20480", "24576"}')
+OLD_LIST_KT = 'listOf("1024", "2048", "4096", "6144", "8192")'
+NEW_LIST_KT = ('listOf("1024", "2048", "4096", "6144", "8192", "10240", '
+               '"12288", "16384", "20480", "24576")')
 
 HELP = (
     'new android.app.AlertDialog.Builder(%s).setTitle("Modo 8 GB")'
@@ -230,7 +238,7 @@ OLD_LOAD_CONTAINER = """        final CheckBox cbMemoryCore = view.findViewById(
 NEW_LOAD_CONTAINER = """        // NEXTRIX etapa 3: cartao Memoria / Modo 8 GB
         final androidx.appcompat.widget.SwitchCompat swMem8gb = view.findViewById(R.id.SWMem8gb);
         final Spinner sMemPagefileMb = view.findViewById(R.id.SMemPagefileMb);
-        final String[] memPagefileValues = {"1024", "2048", "4096", "6144", "8192"};
+        final String[] memPagefileValues = {"1024", "2048", "4096", "6144", "8192", "10240", "12288", "16384", "20480", "24576"};
         sMemPagefileMb.setAdapter(new ArrayAdapter<>(context,
                 android.R.layout.simple_spinner_dropdown_item, memPagefileValues));
         EnvVars savedMemoryVars = new EnvVars(isEditMode() ? container.getEnvVars() : Container.DEFAULT_ENV_VARS);
@@ -306,7 +314,7 @@ NEW_LOAD_SHORTCUT = ANCHOR_SHORTCUT_LOAD + """
         // NEXTRIX etapa 3: cartao Memoria / Modo 8 GB (atalho manda no container)
         final androidx.appcompat.widget.SwitchCompat swMem8gb = findViewById(R.id.SWMem8gb);
         final Spinner sMemPagefileMb = findViewById(R.id.SMemPagefileMb);
-        final String[] memPagefileValues = {"1024", "2048", "4096", "6144", "8192"};
+        final String[] memPagefileValues = {"1024", "2048", "4096", "6144", "8192", "10240", "12288", "16384", "20480", "24576"};
         sMemPagefileMb.setAdapter(new ArrayAdapter<>(context,
                 android.R.layout.simple_spinner_dropdown_item, memPagefileValues));
         EnvVars memOwnVars = new EnvVars(shortcut.getExtra("envVars"));
@@ -464,7 +472,7 @@ import com.winlator.cmod.ui.settings.SettingsDivider
 
 // nextrix-memory-compose: cartao Memoria / Modo 8 GB (etapa 3 corrigida).
 // Sem budget: liberacao e compressao automaticas no lancamento.
-private val PAGEFILE_VALUES = listOf("1024", "2048", "4096", "6144", "8192")
+private val PAGEFILE_VALUES = listOf("1024", "2048", "4096", "6144", "8192", "10240", "12288", "16384", "20480", "24576")
 
 private fun nearestPagefile(mb: Int): String =
     PAGEFILE_VALUES.minByOrNull { kotlin.math.abs(it.toInt() - mb) } ?: "4096"
@@ -661,7 +669,21 @@ def main():
         texts[path] = path.read_text(encoding="utf-8")
 
     if MARKER in texts[CDF] and MARKER in texts[SSD] and COMPOSE_MARKER in texts[MCC]:
-        print("nextrix-memory: already applied")
+        # arvore ja patchada: atualiza so a lista do Pagefile se for a antiga
+        upgraded = 0
+        for path in (CDF, SSD):
+            if OLD_LIST_JAVA in texts[path]:
+                texts[path] = texts[path].replace(OLD_LIST_JAVA, NEW_LIST_JAVA)
+                upgraded += 1
+        if OLD_LIST_KT in texts[MCC]:
+            texts[MCC] = texts[MCC].replace(OLD_LIST_KT, NEW_LIST_KT)
+            upgraded += 1
+        if upgraded:
+            for path in (CDF, SSD, MCC):
+                path.write_text(texts[path], encoding="utf-8")
+            print("nextrix-memory: lista Pagefile estendida ate 24576 MB")
+        else:
+            print("nextrix-memory: already applied")
         return 0
 
     # ancora do atalho: linha do rotulo DXWrapper dentro da secao do driver.
