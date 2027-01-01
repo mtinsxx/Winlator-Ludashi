@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Etapa 3: cartao Memoria / Modo 8 GB atualizado na base 5.x.
+"""Etapa 3 (corrigida): cartao Memoria / Modo 8 GB na base 5.x.
+
+Correcao: a primeira versao patchou a tela legada
+(ContainerDetailFragment), que nao e o editor usado; o editor real e
+Compose (ContainerEditorV2 / ShortcutEditorV2 / ContainerRuntimePane).
+Esta versao patcha as telas reais e remove todos os cartoes antigos
+(Memory budget / Sparse pagefile) de container e atalho.
 
 Rodar na raiz da arvore da branch feat/memory-core-8gb-v0.2.9, DEPOIS das
 etapas 1 e 2:
@@ -414,15 +420,247 @@ PATCHES = [
 ]
 
 
+# ---------- telas reais (Compose): EditorV2 / ShortcutEditorV2 / RuntimePane ----------
+# Causa raiz da etapa 3 nao aparecer: o editor usado e o Compose
+# (ContainerCreateComposeFragment -> ContainerEditorV2), nao o legado
+# ContainerDetailFragment. O cartao antigo vivia em MemoryCoreCard.kt
+# (inserido na aba Compatibilidade pelo prepare-memory-core.sh) e no
+# ContainerRuntimePane.kt (secao Compatibilidade do overview).
+UI = ROOT / "app/src/main/java/com/winlator/cmod/ui/container"
+MCC = UI / "MemoryCoreCard.kt"
+CEV = UI / "ContainerEditorV2.kt"
+CRP = UI / "ContainerRuntimePane.kt"
+SEV = ROOT / "app/src/main/java/com/winlator/cmod/ui/shortcut/ShortcutEditorV2.kt"
+GPL = ROOT / "app/src/main/java/com/winlator/cmod/xenvironment/components/GuestProgramLauncherComponent.java"
+COMPOSE_MARKER = "nextrix-memory-compose"
+
+NEW_CARD_KT = '''package com.winlator.cmod.ui.container
+
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.winlator.cmod.container.Container
+import com.winlator.cmod.container.Shortcut
+import com.winlator.cmod.ui.settings.SettingChoice
+import com.winlator.cmod.ui.settings.SettingToggle
+import com.winlator.cmod.ui.settings.SettingsCard
+import com.winlator.cmod.ui.settings.SettingsDivider
+
+// nextrix-memory-compose: cartao Memoria / Modo 8 GB (etapa 3 corrigida).
+// Sem budget: liberacao e compressao automaticas no lancamento.
+private val PAGEFILE_VALUES = listOf("1024", "2048", "4096", "6144", "8192")
+
+private fun nearestPagefile(mb: Int): String =
+    PAGEFILE_VALUES.minByOrNull { kotlin.math.abs(it.toInt() - mb) } ?: "4096"
+
+@Composable
+private fun MemoryCardBody(
+    initialMode: Boolean,
+    initialPagefileMb: String,
+    onSave: (Boolean, String) -> Unit
+) {
+    var mode by remember { mutableStateOf(initialMode) }
+    var pagefileMb by remember { mutableStateOf(initialPagefileMb) }
+    var showHelp by remember { mutableStateOf(false) }
+    SettingsCard {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 2.dp)
+        ) {
+            Text(
+                "Memória",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(onClick = { showHelp = true }) {
+                Icon(Icons.Outlined.HelpOutline, contentDescription = "Explicação do Modo 8 GB")
+            }
+        }
+        SettingsDivider()
+        SettingToggle("Modo 8 GB", mode) {
+            mode = it; onSave(it, pagefileMb)
+        }
+        if (mode) {
+            SettingsDivider()
+            SettingChoice("Pagefile (MB)", pagefileMb, PAGEFILE_VALUES) {
+                pagefileMb = it; onSave(mode, it)
+            }
+        }
+    }
+    if (showHelp) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text("Modo 8 GB") },
+            text = {
+                Text(
+                    "Feito pra celular com 8 GB de RAM.\\n\\n" +
+                    "Ligado, parte da memória do jogo vai pra um arquivo no " +
+                    "armazenamento (o Pagefile), em vez de ocupar só a RAM. " +
+                    "Assim, jogo pesado tem menos chance de fechar por falta " +
+                    "de memória.\\n\\n" +
+                    "Pagefile (MB) é o tamanho máximo desse arquivo: 4096 é " +
+                    "um bom começo. Se o jogo continuar fechando, aumenta.\\n\\n" +
+                    "A liberação da memória parada e a compressão são " +
+                    "automáticas, não precisa configurar nada.\\n\\n" +
+                    "No atalho do jogo, o que tu escolher vale só pra esse " +
+                    "jogo e manda no container."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showHelp = false }) { Text("Entendi") }
+            }
+        )
+    }
+}
+
+@Composable
+internal fun MemoryCoreCard(container: Container) {
+    val saved = container.getExtra("mem8gb", "")
+    val initialMode = if (saved.isNotEmpty()) saved == "1"
+        else container.getMemPagefile() || container.getMemBudget()
+    MemoryCardBody(initialMode, nearestPagefile(container.getMemPagefileMb())) { mode, mb ->
+        container.putExtra("mem8gb", if (mode) "1" else "0")
+        container.setMemBudget(false)
+        container.setMemPagefile(mode)
+        container.setMemPagefileMb(mb.toInt())
+        container.saveData()
+    }
+}
+
+@Composable
+internal fun ShortcutMemoryCoreCard(shortcut: Shortcut) {
+    val container = shortcut.container
+    val own = shortcut.getExtra("mem8gb", "")
+    val initialMode = if (own.isNotEmpty()) own == "1"
+        else {
+            val c = container.getExtra("mem8gb", "")
+            if (c.isNotEmpty()) c == "1"
+            else container.getMemPagefile() || container.getMemBudget()
+        }
+    val ownMb = shortcut.getExtra("memPagefileMb", "")
+    val initialMb = nearestPagefile(
+        ownMb.toIntOrNull() ?: container.getMemPagefileMb()
+    )
+    MemoryCardBody(initialMode, initialMb) { mode, mb ->
+        shortcut.putExtra("mem8gb", if (mode) "1" else "0")
+        shortcut.putExtra("memPagefileMb", mb)
+        shortcut.saveData()
+    }
+}
+'''
+
+def _sub(text, old, new, name):
+    n = text.count(old)
+    if n != 1:
+        raise ValueError(f"ancora {name}: esperava 1, achei {n}")
+    return text.replace(old, new)
+
+def patch_compose(texts):
+    """texts: dict Path->str, inclui os arquivos Compose. Retorna erro ou None."""
+    try:
+        # 1) cartao novo substitui o MemoryCoreCard.kt inteiro
+        texts[MCC] = NEW_CARD_KT
+
+        # 2) EditorV2: tira item antigo da Compatibilidade (inserido pelo
+        #    prepare-memory-core.sh) e poe o cartao no fim da categoria
+        #    Video, logo depois do card do driver grafico (video-2),
+        #    antes da categoria Compatibility (DX Wrapper).
+        cev = texts[CEV]
+        old_item = 's.editing?.let { c -> item(key = "compatibility-memory") { MemoryCoreCard(c) } }\n            '
+        if old_item in cev:
+            cev = cev.replace(old_item, "", 1)
+        anchor = '        }\n\n        "Compatibility" -> {\n            item(key = "compatibility-0") {'
+        new_anchor = ('            s.editing?.let { c -> item(key = "video-memory") { MemoryCoreCard(c) } }\n'
+                      '        }\n\n        "Compatibility" -> {\n            item(key = "compatibility-0") {')
+        cev = _sub(cev, anchor, new_anchor, "EditorV2 fim da categoria Video")
+        texts[CEV] = cev
+
+        # 3) RuntimePane: remove o cartao antigo da secao Compatibilidade
+        #    e poe o novo no mesmo lugar (overview nao tem driver grafico;
+        #    o cartao novo e o mesmo componente).
+        crp = texts[CRP]
+        start = crp.index('            SettingsCard {\n                Text("Memory (8 GB)"')
+        end_marker = '            SettingsCard {\n                Text(uiStr(R.string.ui_runtime)'
+        end = crp.index(end_marker)
+        crp = crp[:start] + '            MemoryCoreCard(container)\n' + crp[end:]
+        # limpa estados antigos se nao forem mais usados
+        for decl in ('    var memBudget by remember { mutableStateOf(container.getMemBudget()) }\n',
+                     '    var memBudgetMb by remember { mutableStateOf(container.getMemBudgetMb().toString()) }\n',
+                     '    var memPagefile by remember { mutableStateOf(container.getMemPagefile()) }\n',
+                     '    var memPagefileMb by remember { mutableStateOf(container.getMemPagefileMb().toString()) }\n'):
+            if decl in crp:
+                crp = crp.replace(decl, "", 1)
+        texts[CRP] = crp
+
+        # 4) ShortcutEditorV2: cartao no fim da categoria Video (depois do
+        #    driver grafico), antes da Compatibility.
+        sev = texts[SEV]
+        sev = _sub(sev, anchor,
+                   '            item(key = "video-memory") { ShortcutMemoryCoreCard(s.shortcut) }\n'
+                   '        }\n\n        "Compatibility" -> {\n            item(key = "compatibility-0") {',
+                   "ShortcutEditorV2 fim da categoria Video")
+        imp = "import com.winlator.cmod.ui.container.ShortcutMemoryCoreCard\n"
+        if imp not in sev:
+            # insere depois do ultimo import com.winlator.cmod.ui.
+            lines = sev.split("\n")
+            idx = max(i for i, l in enumerate(lines)
+                      if l.startswith("import com.winlator.cmod.ui."))
+            lines.insert(idx + 1, imp.rstrip("\n"))
+            sev = "\n".join(lines)
+        texts[SEV] = sev
+
+        # 5) Lancamento: atalho manda no container; automatico fixo.
+        gpl = texts[GPL]
+        old = ('        boolean memBudget = container == null || container.getMemBudget();\n'
+               '        boolean memPagefile = container == null || container.getMemPagefile();\n'
+               '        if (memBudget || memPagefile) {')
+        new = ('        String mem8gbExtra = shortcut != null ? shortcut.getExtra("mem8gb", "") : "";\n'
+               '        if (mem8gbExtra.isEmpty() && container != null) mem8gbExtra = container.getExtra("mem8gb", "");\n'
+               '        boolean memPagefile = !mem8gbExtra.isEmpty() ? "1".equals(mem8gbExtra)\n'
+               '                : container == null || container.getMemPagefile() || container.getMemBudget();\n'
+               '        boolean memBudget = false;\n'
+               '        if (memPagefile) {')
+        gpl = _sub(gpl, old, new, "GuestLauncher modo")
+        old = '            execEnvVars.put("WINLATOR_MEM_BUDGET_MB", String.valueOf(container != null ? container.getMemBudgetMb() : 6144));\n'
+        gpl = _sub(gpl, old, '', "GuestLauncher budget mb")
+        old = ('            execEnvVars.put("WINLATOR_MEM_PAGEFILE_MB", String.valueOf(container != null ? container.getMemPagefileMb() : 4096));\n')
+        new = ('            String memPagefileMbExtra = shortcut != null ? shortcut.getExtra("memPagefileMb", "") : "";\n'
+               '            execEnvVars.put("WINLATOR_MEM_PAGEFILE_MB", !memPagefileMbExtra.isEmpty() ? memPagefileMbExtra\n'
+               '                    : String.valueOf(container != null ? container.getMemPagefileMb() : 4096));\n'
+               '            execEnvVars.put("WINLATOR_MEM_FREE_MB", "1500");\n'
+               '            execEnvVars.put("WINLATOR_MEM_COMPRESS", "1");\n')
+        gpl = _sub(gpl, old, new, "GuestLauncher pagefile mb")
+        texts[GPL] = gpl
+    except ValueError as e:
+        return str(e)
+    return None
+
 def main():
     texts = {}
-    for path in (CDF, CDX, SSD, SSX):
+    for path in (CDF, CDX, SSD, SSX, MCC, CEV, CRP, SEV, GPL):
         if not path.is_file():
             print(f"ERRO: nao achei {path} (rodar na raiz da arvore)")
             return 1
         texts[path] = path.read_text(encoding="utf-8")
 
-    if MARKER in texts[CDF] and MARKER in texts[SSD]:
+    if MARKER in texts[CDF] and MARKER in texts[SSD] and COMPOSE_MARKER in texts[MCC]:
         print("nextrix-memory: already applied")
         return 0
 
@@ -459,6 +697,11 @@ def main():
         if new is None:
             continue
         texts[path] = texts[path].replace(old, new)
+
+    err = patch_compose(texts)
+    if err:
+        print(f"ERRO: {err}, nada aplicado")
+        return 1
 
     for path, text in texts.items():
         path.write_text(text, encoding="utf-8")
