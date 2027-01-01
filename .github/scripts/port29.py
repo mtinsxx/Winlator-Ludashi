@@ -573,7 +573,7 @@ edit(xs, """            runOnUiThread(() -> frameRating.setVisibility(View.GONE)
 
 fr = java / "widget/FrameRating.java"
 edit(fr, "import android.app.ActivityManager;",
-     "import android.content.BatteryManager;\nimport android.content.Intent;\n"
+     "import android.os.BatteryManager;\nimport android.content.Intent;\n"
      "import android.content.IntentFilter;", after=True)
 edit(fr, "import java.util.HashMap;",
      "import java.io.BufferedReader;\nimport java.io.FileReader;", after=True)
