@@ -28,6 +28,12 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" "build-tools;35.0.0" "platforms;android-34" > /dev/null
       - name: Add the memory card
         run: python3 cfg/.github/scripts/port29.py src
+      - name: ImageFS and Proton from the official 2.9 APK
+        run: |
+          curl -L --fail -o /tmp/ludashi-bionic.apk https://github.com/StevenMXZ/Winlator-Ludashi/releases/download/v2.9/ludashi-bionic.apk
+          unzip -l /tmp/ludashi-bionic.apk | grep -E "assets/.*\.txz" || true
+          unzip -o -j /tmp/ludashi-bionic.apk "assets/*.txz" -d src/app/src/main/assets/
+          ls -lh src/app/src/main/assets/imagefs.txz src/app/src/main/assets/proton-9.0-arm64ec.txz src/app/src/main/assets/proton-9.0-x86_64.txz
       - name: Build
         working-directory: src
         run: bash ./gradlew assembleDebug --no-daemon
