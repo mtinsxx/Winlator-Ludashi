@@ -1,0 +1,37 @@
+name: Winlator 2.9 8 GB
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/winlator-29.yml"
+      - ".github/scripts/port29.py"
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: cfg
+      - uses: actions/checkout@v4
+        with:
+          repository: StevenMXZ/Winlator-Ludashi
+          ref: v2.9
+          submodules: recursive
+          path: src
+      - uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: temurin
+      - name: Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" "build-tools;35.0.0" "platforms;android-34" > /dev/null
+      - name: Add the memory card
+        run: python3 cfg/.github/scripts/port29.py src
+      - name: Build
+        working-directory: src
+        run: bash ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Winlator-2.9-8GB
+          path: src/app/build/outputs/apk/debug/*.apk
