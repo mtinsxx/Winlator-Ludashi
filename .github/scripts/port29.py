@@ -166,3 +166,24 @@ edit(dlg, "        setOnConfirmCallback(() -> {\n", """        final androidx.ap
 edit(dlg, "                // Save all changes to the shortcut\n                shortcut.saveData();\n",
      '                shortcut.putExtra("mem8gb", swMem8gb.isChecked() ? "1" : "0");\n'
      '                shortcut.putExtra("memPagefileMb", sMemPagefileMb.getSelectedItem().toString());\n')
+
+# 6. the GitLab host for ImageFS/Proton is gone (404): if the workflow already
+# extracted them from the official v2.9 APK, do not download or check remotely
+gradle = pathlib.Path(sys.argv[1]) / "app/build.gradle"
+edit(gradle, """    doLast {
+        if (!imageFS.exists()) {""",
+     """    doLast {
+        if (imageFS.exists() && imageFS.length() > 0) {
+            println("ImageFS already present, skipping download.\\n")
+            return
+        }
+        if (!imageFS.exists()) {""", replace=True)
+edit(gradle, """    doLast {
+        if (!protonARM64EC.exists()) {""",
+     """    doLast {
+        if (protonARM64EC.exists() && protonARM64EC.length() > 0
+                && protonX8664.exists() && protonX8664.length() > 0) {
+            println("Proton already present, skipping download.\\n")
+            return
+        }
+        if (!protonARM64EC.exists()) {""", replace=True)
