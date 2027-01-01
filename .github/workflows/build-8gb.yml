@@ -43,6 +43,12 @@ jobs:
           targets: aarch64-linux-android
       - name: Restore Memory Core source
         run: bash .github/scripts/prepare-memory-core.sh
+      - name: Apply NEXTRIX theme (etapa 1)
+        run: python3 .github/scripts/nextrix-theme.py
+      - name: Apply NEXTRIX menu (etapa 2)
+        run: python3 .github/scripts/nextrix-menu.py
+      - name: Apply NEXTRIX memory card (etapa 3)
+        run: python3 .github/scripts/nextrix-memory.py
       - name: Build ARM64 debug APK
         run: >-
           bash gradlew assembleDebug --no-daemon --max-workers=2
