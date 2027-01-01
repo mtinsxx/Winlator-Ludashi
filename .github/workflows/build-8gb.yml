@@ -16,6 +16,8 @@ jobs:
         run: python3 .github/scripts/nextrix-lib.py
       - name: Apply measurement log (medicao)
         run: python3 .github/scripts/nextrix-medir.py
+      - name: Apply smart swap (troca inteligente)
+        run: python3 .github/scripts/nextrix-troca.py
       - name: Run Memory Core v0.2.9 host regression suite
         run: bash .github/scripts/test-memory-core.sh
   build-arm64:
@@ -51,6 +53,8 @@ jobs:
         run: python3 .github/scripts/nextrix-lib.py
       - name: Apply measurement log (medicao)
         run: python3 .github/scripts/nextrix-medir.py
+      - name: Apply smart swap (troca inteligente)
+        run: python3 .github/scripts/nextrix-troca.py
       - name: Apply NEXTRIX theme (etapa 1)
         run: python3 .github/scripts/nextrix-theme.py
       - name: Apply NEXTRIX menu (etapa 2)
