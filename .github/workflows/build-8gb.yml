@@ -12,6 +12,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Apply updated memory library (etapa 4)
+        run: python3 .github/scripts/nextrix-lib.py
+      - name: Apply measurement log (medicao)
+        run: python3 .github/scripts/nextrix-medir.py
       - name: Run Memory Core v0.2.9 host regression suite
         run: bash .github/scripts/test-memory-core.sh
   build-arm64:
@@ -45,6 +49,8 @@ jobs:
         run: bash .github/scripts/prepare-memory-core.sh
       - name: Apply updated memory library (etapa 4)
         run: python3 .github/scripts/nextrix-lib.py
+      - name: Apply measurement log (medicao)
+        run: python3 .github/scripts/nextrix-medir.py
       - name: Apply NEXTRIX theme (etapa 1)
         run: python3 .github/scripts/nextrix-theme.py
       - name: Apply NEXTRIX menu (etapa 2)
