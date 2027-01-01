@@ -73,7 +73,24 @@ jobs:
         run: python3 .github/scripts/nextrix-memory.py
       - name: Apply free-before-launch (liberar antes de lancar)
         run: python3 .github/scripts/nextrix-liberar.py
+      - name: Apply stable signing (assinatura estavel)
+        run: python3 .github/scripts/nextrix-assinatura.py
+      - name: Prepare stable keystore from secrets
+        env:
+          NEXTRIX_KEYSTORE_B64: ${{ secrets.NEXTRIX_KEYSTORE_B64 }}
+          NEXTRIX_KEYSTORE_PASSWORD: ${{ secrets.NEXTRIX_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${NEXTRIX_KEYSTORE_B64}" ] || [ -z "${NEXTRIX_KEYSTORE_PASSWORD}" ]; then
+            echo "::error::Secrets de assinatura ausentes (NEXTRIX_KEYSTORE_B64 / NEXTRIX_KEYSTORE_PASSWORD). Rode uma vez o workflow 'Gerar chave de assinatura (uma vez)' antes deste build. Sem isso o APK sairia com assinatura aleatoria e exigiria desinstalar."
+            exit 1
+          fi
+          printf '%s' "$NEXTRIX_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nextrix.p12"
+          chmod 600 "$RUNNER_TEMP/nextrix.p12"
+          echo "LUDASHI_KEYSTORE_PATH=$RUNNER_TEMP/nextrix.p12" >> "$GITHUB_ENV"
       - name: Build ARM64 debug APK
+        env:
+          LUDASHI_STORE_PASSWORD: ${{ secrets.NEXTRIX_KEYSTORE_PASSWORD }}
         run: >-
           bash gradlew assembleDebug --no-daemon --max-workers=2
           -PappId=com.winlator.cmod
@@ -97,6 +114,11 @@ jobs:
               print(f"APK: {apk}")
               print(f"Verified {target}: {info.file_size} bytes")
           PY
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$BT/apksigner" verify --print-certs "$APK" | grep -E 'Signer #1 certificate (DN|SHA-256)'
+          BADGING="$("$BT/aapt" dump badging "$APK" | head -1)"
+          echo "$BADGING"
+          echo "$BADGING" | grep -q "package: name='com.winlator.cmod'"
           mkdir -p dist
           cp "$APK" dist/Winlator-Ludashi-8GB-Memory-Core-v0.2.9-arm64.apk
           sha256sum dist/*.apk | tee dist/SHA256SUMS.txt

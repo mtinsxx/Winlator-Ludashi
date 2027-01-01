@@ -1,0 +1,49 @@
+name: Gerar chave de assinatura (uma vez)
+# Uso unico: gera a keystore estavel DENTRO do Actions e cadastra os
+# secrets NEXTRIX_KEYSTORE_B64 e NEXTRIX_KEYSTORE_PASSWORD direto no
+# repositorio. Nenhum valor aparece em log, chat ou arquivo.
+# Requer o secret temporario SETUP_PAT (token fino so deste repo,
+# permissao Secrets: leitura e escrita). Depois de rodar, apague o
+# secret SETUP_PAT e revogue o token.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gerar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Gerar keystore e cadastrar secrets sem expor valores
+        env:
+          GH_TOKEN: ${{ secrets.SETUP_PAT }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::error::Secret SETUP_PAT ausente. Crie o token fino, cadastre como secret SETUP_PAT e rode de novo."
+            exit 1
+          fi
+          # Nao sobrescrever chave existente: trocar a chave obriga
+          # desinstalar o app de novo.
+          if gh secret list --repo "$GITHUB_REPOSITORY" | grep -q '^NEXTRIX_KEYSTORE_B64'; then
+            echo "::error::NEXTRIX_KEYSTORE_B64 ja existe. Nao vou gerar outra chave por cima."
+            exit 1
+          fi
+          SENHA="$(openssl rand -base64 36 | tr -d '\n')"
+          echo "::add-mask::$SENHA"
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/nextrix.p12" -storetype PKCS12 \
+            -alias upstream -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$SENHA" -keypass "$SENHA" \
+            -dname "CN=Winlator NEXTRIX, O=mtinsxx, C=BR" >/dev/null
+          base64 -w0 "$RUNNER_TEMP/nextrix.p12" > "$RUNNER_TEMP/nextrix.b64"
+          gh secret set NEXTRIX_KEYSTORE_B64 --repo "$GITHUB_REPOSITORY" < "$RUNNER_TEMP/nextrix.b64"
+          printf '%s' "$SENHA" | gh secret set NEXTRIX_KEYSTORE_PASSWORD --repo "$GITHUB_REPOSITORY"
+          rm -f "$RUNNER_TEMP/nextrix.p12" "$RUNNER_TEMP/nextrix.b64"
+          unset SENHA
+          echo "Secrets NEXTRIX_KEYSTORE_B64 e NEXTRIX_KEYSTORE_PASSWORD cadastrados."
+          echo "Agora apague o secret SETUP_PAT e revogue o token."
