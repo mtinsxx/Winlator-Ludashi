@@ -69,22 +69,23 @@ def row(kind, ident, text=""):
     return (f'<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="{text}" />\n'
             f'<Spinner style="@style/ComboBox" android:id="@+id/{ident}" android:layout_width="match_parent" android:layout_height="48dp" />\n')
 
-card = ('\n<FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content" '
-        'android:layout_marginTop="8dp" android:layout_marginBottom="8dp">\n'
-        '<LinearLayout android:id="@+id/LLMemoryCard" style="@style/FieldSet">\n'
+card = ('\n<LinearLayout android:id="@+id/LLMemoryCard" android:layout_width="match_parent" '
+        'android:layout_height="wrap_content" android:orientation="vertical">\n'
+        '<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" '
+        'android:orientation="horizontal" android:gravity="center_vertical">\n'
+        '<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" '
+        'android:text="Memória" />\n'
+        '<ImageView android:id="@+id/BTMemHelp" style="@style/HelpButton" />\n'
+        '</LinearLayout>\n'
         + '<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" '
           'android:orientation="horizontal" android:gravity="center_vertical">\n'
           '<androidx.appcompat.widget.SwitchCompat android:id="@+id/SWMem8gb" '
           'android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" '
-          'android:text="Modo 8 GB" />\n'
-          '<ImageView android:id="@+id/BTMemHelp" style="@style/HelpButton" '
-          'android:layout_gravity="center" />\n</LinearLayout>\n'
+          'android:text="Modo 8 GB" />\n</LinearLayout>\n'
         + '<LinearLayout android:id="@+id/LLMemPagefile" android:layout_width="match_parent" '
           'android:layout_height="wrap_content" android:orientation="vertical">\n'
         + row("spinner", "SMemPagefileMb", "Pagefile (MB)") + "</LinearLayout>\n"
-        + "</LinearLayout>\n"
-        + '<TextView style="@style/FieldSetLabel" android:text="Memória" />\n'
-        + "</FrameLayout>\n")
+        + "</LinearLayout>\n")
 layout = root / "res/layout/container_detail_fragment.xml"
 t = layout.read_bytes().decode().replace("\r\n", "\n")
 i = t.index('@string/dxwrapper')
@@ -187,3 +188,586 @@ edit(gradle, """    doLast {
             return
         }
         if (!protonARM64EC.exists()) {""", replace=True)
+
+# 7. File Manager: menu item, MainActivity case and a real fragment
+edit(root / "res/menu/main_menu.xml",
+     '        <item android:icon="@drawable/icon_open" android:id="@+id/main_menu_contents" android:title="@string/contents"/>\n',
+     '        <item android:icon="@drawable/icon_open" android:id="@+id/main_menu_file_manager" android:title="File Manager"/>\n',
+     after=True)
+edit(java / "MainActivity.java",
+     """            case R.id.main_menu_contents:
+                show(new ContentsFragment(), false);  // Forward animation
+                break;
+""",
+     """            case R.id.main_menu_file_manager:
+                show(new FileManagerFragment(), false);
+                break;
+""", after=True)
+
+(java / "FileManagerFragment.java").write_text("""package com.winlator.cmod;
+
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.os.Bundle;
+import android.os.Environment;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.fragment.app.Fragment;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+public class FileManagerFragment extends Fragment {
+    private File currentDir;
+    private final List<File> entries = new ArrayList<>();
+    private BaseAdapter adapter;
+    private TextView tvPath;
+    private Button btPaste;
+    private File clipboardFile;
+    private boolean clipboardCut;
+    private final SimpleDateFormat dateFormat =
+            new SimpleDateFormat("dd/MM/yyyy HH:mm", new Locale("pt", "BR"));
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+                             @Nullable Bundle savedInstanceState) {
+        Context context = requireContext();
+        currentDir = Environment.getExternalStorageDirectory();
+
+        LinearLayout rootView = new LinearLayout(context);
+        rootView.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout bar = new LinearLayout(context);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        Button btBack = new Button(context);
+        btBack.setText("Voltar");
+        btBack.setOnClickListener(v -> goParent());
+        bar.addView(btBack);
+        tvPath = new TextView(context);
+        tvPath.setLayoutParams(new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        tvPath.setPadding(12, 12, 12, 12);
+        bar.addView(tvPath);
+        btPaste = new Button(context);
+        btPaste.setText("Colar");
+        btPaste.setEnabled(false);
+        btPaste.setOnClickListener(v -> pasteHere());
+        bar.addView(btPaste);
+        Button btNewFolder = new Button(context);
+        btNewFolder.setText("Nova pasta");
+        btNewFolder.setOnClickListener(v -> newFolder());
+        bar.addView(btNewFolder);
+        rootView.addView(bar);
+
+        ListView listView = new ListView(context);
+        adapter = new BaseAdapter() {
+            @Override public int getCount() { return entries.size(); }
+            @Override public Object getItem(int position) { return entries.get(position); }
+            @Override public long getItemId(int position) { return position; }
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                LinearLayout row = convertView instanceof LinearLayout
+                        ? (LinearLayout) convertView : new LinearLayout(context);
+                row.setOrientation(LinearLayout.VERTICAL);
+                row.setPadding(24, 14, 24, 14);
+                TextView name;
+                TextView detail;
+                if (row.getChildCount() == 2) {
+                    name = (TextView) row.getChildAt(0);
+                    detail = (TextView) row.getChildAt(1);
+                } else {
+                    row.removeAllViews();
+                    name = new TextView(context);
+                    name.setTextSize(16);
+                    detail = new TextView(context);
+                    detail.setTextSize(13);
+                    row.addView(name);
+                    row.addView(detail);
+                }
+                File file = entries.get(position);
+                name.setText((file.isDirectory() ? "[Pasta] " : "") + file.getName());
+                detail.setText((file.isDirectory() ? "Pasta" : formatSize(file.length()))
+                        + "  ·  " + dateFormat.format(new Date(file.lastModified())));
+                return row;
+            }
+        };
+        listView.setAdapter(adapter);
+        listView.setOnItemClickListener((parent, view, position, id) -> {
+            File file = entries.get(position);
+            if (file.isDirectory()) {
+                currentDir = file;
+                refresh();
+            } else {
+                showFileInfo(file);
+            }
+        });
+        listView.setOnItemLongClickListener((parent, view, position, id) -> {
+            showActions(entries.get(position));
+            return true;
+        });
+        rootView.addView(listView);
+
+        refresh();
+        return rootView;
+    }
+
+    private void refresh() {
+        entries.clear();
+        File[] files = currentDir.listFiles();
+        if (files == null) {
+            toast("Sem acesso a esta pasta.");
+        } else {
+            Arrays.sort(files, (a, b) -> {
+                if (a.isDirectory() != b.isDirectory()) return a.isDirectory() ? -1 : 1;
+                return a.getName().compareToIgnoreCase(b.getName());
+            });
+            entries.addAll(Arrays.asList(files));
+        }
+        tvPath.setText(currentDir.getAbsolutePath());
+        btPaste.setEnabled(clipboardFile != null);
+        adapter.notifyDataSetChanged();
+    }
+
+    private void goParent() {
+        File parent = currentDir.getParentFile();
+        if (parent != null) {
+            currentDir = parent;
+            refresh();
+        } else {
+            toast("Já está na pasta raiz.");
+        }
+    }
+
+    private void showFileInfo(File file) {
+        String message = "Caminho: " + file.getAbsolutePath()
+                + System.lineSeparator() + "Tamanho: " + formatSize(file.length())
+                + System.lineSeparator() + "Modificado: "
+                + dateFormat.format(new Date(file.lastModified()));
+        new AlertDialog.Builder(requireContext())
+                .setTitle(file.getName())
+                .setMessage(message)
+                .setPositiveButton("Copiar caminho", (dialog, which) -> {
+                    ClipboardManager clipboard = (ClipboardManager)
+                            requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
+                    clipboard.setPrimaryClip(ClipData.newPlainText("caminho",
+                            file.getAbsolutePath()));
+                    toast("Caminho copiado.");
+                })
+                .setNegativeButton("Fechar", null)
+                .show();
+    }
+
+    private void showActions(File file) {
+        List<String> options = new ArrayList<>(Arrays.asList(
+                "Copiar", "Mover (recortar)", "Renomear", "Apagar"));
+        if (clipboardFile != null) options.add("Colar aqui");
+        new AlertDialog.Builder(requireContext())
+                .setTitle(file.getName())
+                .setItems(options.toArray(new String[0]), (dialog, which) -> {
+                    switch (options.get(which)) {
+                        case "Copiar":
+                            clipboardFile = file;
+                            clipboardCut = false;
+                            refresh();
+                            toast("Copiado. Toque em Colar na pasta de destino.");
+                            break;
+                        case "Mover (recortar)":
+                            clipboardFile = file;
+                            clipboardCut = true;
+                            refresh();
+                            toast("Recortado. Toque em Colar na pasta de destino.");
+                            break;
+                        case "Renomear":
+                            rename(file);
+                            break;
+                        case "Apagar":
+                            confirmDelete(file);
+                            break;
+                        case "Colar aqui":
+                            pasteHere();
+                            break;
+                    }
+                })
+                .show();
+    }
+
+    private void pasteHere() {
+        if (clipboardFile == null) return;
+        File source = clipboardFile;
+        boolean cut = clipboardCut;
+        File dest = new File(currentDir, source.getName());
+        if (dest.exists()) {
+            toast("Já existe um item com esse nome aqui. Nada foi sobrescrito.");
+            return;
+        }
+        runOperation(() -> {
+            if (cut && source.renameTo(dest)) return;
+            copyRecursive(source, dest);
+            if (cut) deleteRecursive(source);
+        }, cut ? "Movido." : "Copiado.", () -> {
+            if (cut) clipboardFile = null;
+        });
+    }
+
+    private void rename(File file) {
+        EditText input = new EditText(requireContext());
+        input.setText(file.getName());
+        input.setSelection(input.getText().length());
+        new AlertDialog.Builder(requireContext())
+                .setTitle("Renomear")
+                .setView(input)
+                .setPositiveButton("Renomear", (dialog, which) -> {
+                    String name = input.getText().toString().trim();
+                    if (name.isEmpty() || name.contains("/")) {
+                        toast("Nome inválido.");
+                        return;
+                    }
+                    File dest = new File(file.getParentFile(), name);
+                    if (dest.exists()) {
+                        toast("Já existe um item com esse nome. Nada foi sobrescrito.");
+                    } else if (file.renameTo(dest)) {
+                        toast("Renomeado.");
+                        refresh();
+                    } else {
+                        toast("Não consegui renomear.");
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void confirmDelete(File file) {
+        new AlertDialog.Builder(requireContext())
+                .setTitle("Apagar?")
+                .setMessage("Apagar " + file.getName() + " de vez? Não tem lixeira.")
+                .setPositiveButton("Apagar", (dialog, which) ->
+                        runOperation(() -> deleteRecursive(file), "Apagado.", null))
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void newFolder() {
+        EditText input = new EditText(requireContext());
+        input.setHint("Nome da pasta");
+        new AlertDialog.Builder(requireContext())
+                .setTitle("Nova pasta")
+                .setView(input)
+                .setPositiveButton("Criar", (dialog, which) -> {
+                    String name = input.getText().toString().trim();
+                    if (name.isEmpty() || name.contains("/")) {
+                        toast("Nome inválido.");
+                        return;
+                    }
+                    File folder = new File(currentDir, name);
+                    if (folder.exists()) {
+                        toast("Já existe um item com esse nome.");
+                    } else if (folder.mkdir()) {
+                        toast("Pasta criada.");
+                        refresh();
+                    } else {
+                        toast("Não consegui criar a pasta.");
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private interface Operation { void run() throws IOException; }
+
+    private void runOperation(Operation operation, String successMessage, Runnable after) {
+        new Thread(() -> {
+            String error = null;
+            try {
+                operation.run();
+            } catch (Exception e) {
+                error = e.getMessage();
+            }
+            final String result = error == null ? successMessage
+                    : "Erro: " + (error.isEmpty() ? "falha na operação" : error);
+            if (getActivity() != null) {
+                getActivity().runOnUiThread(() -> {
+                    if (after != null && result.equals(successMessage)) after.run();
+                    toast(result);
+                    refresh();
+                });
+            }
+        }).start();
+    }
+
+    private void copyRecursive(File source, File dest) throws IOException {
+        if (source.isDirectory()) {
+            if (!dest.mkdir()) throw new IOException("não consegui criar " + dest.getName());
+            File[] children = source.listFiles();
+            if (children == null) throw new IOException("sem acesso a " + source.getName());
+            for (File child : children) copyRecursive(child, new File(dest, child.getName()));
+        } else {
+            try (InputStream in = new FileInputStream(source);
+                 OutputStream out = new FileOutputStream(dest)) {
+                byte[] buffer = new byte[65536];
+                int read;
+                while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+            }
+        }
+    }
+
+    private void deleteRecursive(File file) throws IOException {
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children != null) {
+                for (File child : children) deleteRecursive(child);
+            }
+        }
+        if (!file.delete()) throw new IOException("não consegui apagar " + file.getName());
+    }
+
+    private String formatSize(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        double kb = bytes / 1024.0;
+        if (kb < 1024) return String.format(Locale.US, "%.1f KB", kb);
+        double mb = kb / 1024.0;
+        if (mb < 1024) return String.format(Locale.US, "%.1f MB", mb);
+        return String.format(Locale.US, "%.2f GB", mb / 1024.0);
+    }
+
+    private void toast(String message) {
+        if (getContext() != null) {
+            Toast.makeText(getContext(), message, Toast.LENGTH_SHORT).show();
+        }
+    }
+}
+""")
+
+# 8. HUD: count frames from any application window, keep it visible,
+# and add CPU % + battery temperature to the RAM line
+xs = java / "XServerDisplayActivity.java"
+edit(xs, "                if (frameRatingWindowId == window.id) frameRating.update();",
+     "                if (frameRating != null && window.isApplicationWindow()) frameRating.update();",
+     replace=True)
+edit(xs, """            runOnUiThread(() -> frameRating.setVisibility(View.GONE));
+            runOnUiThread(() -> frameRating.reset());""",
+     "            runOnUiThread(() -> frameRating.reset());", replace=True)
+
+fr = java / "widget/FrameRating.java"
+edit(fr, "import android.app.ActivityManager;",
+     "import android.content.BatteryManager;\nimport android.content.Intent;\n"
+     "import android.content.IntentFilter;", after=True)
+edit(fr, "import java.util.HashMap;",
+     "import java.io.BufferedReader;\nimport java.io.FileReader;", after=True)
+edit(fr, "    private HashMap graphicsDriverConfig;",
+     "    private long lastCpuTotal = -1;\n    private long lastCpuIdle = -1;", after=True)
+edit(fr, """    @Override
+    public void run() {""",
+     """    private String getCpuUsage() {
+        try (BufferedReader reader = new BufferedReader(new FileReader("/proc/stat"))) {
+            String line = reader.readLine();
+            if (line == null || !line.startsWith("cpu ")) return "";
+            String[] parts = line.trim().split("\\\\s+");
+            long total = 0;
+            for (int i = 1; i < parts.length; i++) total += Long.parseLong(parts[i]);
+            long idle = Long.parseLong(parts[4]) + Long.parseLong(parts[5]);
+            String result = "";
+            if (lastCpuTotal >= 0 && total > lastCpuTotal) {
+                long totalDelta = total - lastCpuTotal;
+                long idleDelta = idle - lastCpuIdle;
+                int percent = (int) Math.round(100.0 * (totalDelta - idleDelta) / totalDelta);
+                result = " · CPU " + Math.max(0, Math.min(100, percent)) + "%";
+            }
+            lastCpuTotal = total;
+            lastCpuIdle = idle;
+            return result;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private String getBatteryTemperature() {
+        try {
+            Intent battery = context.registerReceiver(null,
+                    new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (battery == null) return "";
+            int tenths = battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1);
+            if (tenths < 0) return "";
+            return String.format(Locale.US, " · %.1f°C", tenths / 10.0);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+""")
+edit(fr, '        tvRAM.setText(getAvailableRAM() + " GB Used / " + totalRAM + " Total");',
+     '        tvRAM.setText(getAvailableRAM() + " GB Used / " + totalRAM + " Total"'
+     ' + getCpuUsage() + getBatteryTemperature());', replace=True)
+
+# 9. two HUD modes: "atual" (modern compact bar) and "cmod" (classic
+# coffincolors 13.1.1 stacked lines, RAM in his format, no CPU/temp)
+layout = root / "res/layout/container_detail_fragment.xml"
+edit(layout, """            <CheckBox
+                android:id="@+id/CBShowFPS"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/show_fps"
+                android:layout_marginTop="8dp" />
+""",
+     """
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Modo do HUD"
+                android:layout_marginTop="8dp" />
+
+            <Spinner
+                style="@style/ComboBox"
+                android:id="@+id/SHudMode"
+                android:layout_width="match_parent"
+                android:layout_height="48dp" />
+""", after=True)
+
+# rename only the displayed text; id CBShowFPS and logic stay untouched
+edit(layout, '                android:text="@string/show_fps"',
+     '                android:text="Mostrar HUD"', replace=True)
+
+frag = java / "ContainerDetailFragment.java"
+edit(frag, "        View pagefileBox = view.findViewById(R.id.LLMemPagefile);\n",
+     """        android.widget.Spinner sHudMode = view.findViewById(R.id.SHudMode);
+        sHudMode.setAdapter(new android.widget.ArrayAdapter<>(view.getContext(),
+                android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Atual", "CMOD 13.1.1"}));
+        sHudMode.setSelection(isEditMode()
+                && "cmod".equals(container.getExtra("hudMode", "atual")) ? 1 : 0);
+""")
+edit(frag, '        target.putExtra("memPagefileMb", pagefileMb.getSelectedItem().toString());\n',
+     '        android.widget.Spinner hudMode = view.findViewById(R.id.SHudMode);\n'
+     '        target.putExtra("hudMode", hudMode.getSelectedItemPosition() == 1 ? "cmod" : "atual");\n',
+     after=True)
+
+xs = java / "XServerDisplayActivity.java"
+edit(xs, "            frameRating = new FrameRating(this, graphicsDriverConfig);",
+     '            frameRating = new FrameRating(this, graphicsDriverConfig,'
+     ' container.getExtra("hudMode", "atual"));', replace=True)
+
+fr = java / "widget/FrameRating.java"
+edit(fr, "import android.widget.TextView;",
+     "import android.graphics.Color;\nimport android.graphics.drawable.GradientDrawable;\n"
+     "import android.view.Gravity;\nimport android.widget.LinearLayout;", after=True)
+edit(fr, "    private HashMap graphicsDriverConfig;",
+     "    private final boolean hudCmod;", after=True)
+edit(fr, """    public FrameRating(Context context, HashMap graphicsDriverConfig) {
+        this(context, graphicsDriverConfig ,null);
+    }
+
+    public FrameRating(Context context, HashMap graphicsDriverConfig, AttributeSet attrs) {
+        this(context, graphicsDriverConfig, attrs, 0);
+    }
+
+    public FrameRating(Context context, HashMap graphicsDriverConfig, AttributeSet attrs, int defStyleAttr) {
+        super(context, attrs, defStyleAttr);
+        this.context = context;
+        View view = LayoutInflater.from(context).inflate(R.layout.frame_rating, this, false);
+        tvFPS = view.findViewById(R.id.TVFPS);
+        tvRenderer = view.findViewById(R.id.TVRenderer);
+        tvRenderer.setText("OpenGL");
+        tvGPU = view.findViewById(R.id.TVGPU);
+        tvGPU.setText(GPUInformation.getRenderer(graphicsDriverConfig.get("version").toString(), context));
+        tvRAM = view.findViewById(R.id.TVRAM);
+        totalRAM = getTotalRAM();
+        this.graphicsDriverConfig = graphicsDriverConfig;
+        addView(view);
+    }""",
+     """    public FrameRating(Context context, HashMap graphicsDriverConfig) {
+        this(context, graphicsDriverConfig, "atual");
+    }
+
+    public FrameRating(Context context, HashMap graphicsDriverConfig, String hudMode) {
+        this(context, graphicsDriverConfig, hudMode, null, 0);
+    }
+
+    public FrameRating(Context context, HashMap graphicsDriverConfig, String hudMode,
+                       AttributeSet attrs, int defStyleAttr) {
+        super(context, attrs, defStyleAttr);
+        this.context = context;
+        this.hudCmod = "cmod".equals(hudMode);
+        this.graphicsDriverConfig = graphicsDriverConfig;
+        totalRAM = getTotalRAM();
+        if (hudCmod) {
+            View view = LayoutInflater.from(context).inflate(R.layout.frame_rating, this, false);
+            tvFPS = view.findViewById(R.id.TVFPS);
+            tvRenderer = view.findViewById(R.id.TVRenderer);
+            tvRenderer.setText("OpenGL");
+            tvGPU = view.findViewById(R.id.TVGPU);
+            tvGPU.setText(GPUInformation.getRenderer(
+                    graphicsDriverConfig.get("version").toString(), context));
+            tvRAM = view.findViewById(R.id.TVRAM);
+            addView(view);
+        } else {
+            float density = getResources().getDisplayMetrics().density;
+            LinearLayout bar = new LinearLayout(context);
+            bar.setOrientation(LinearLayout.VERTICAL);
+            GradientDrawable background = new GradientDrawable();
+            background.setColor(0xB3000000);
+            background.setCornerRadius(8 * density);
+            bar.setBackground(background);
+            int pad = (int) (8 * density);
+            bar.setPadding(pad, pad / 2, pad, pad / 2);
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+            params.setMargins((int) (10 * density), (int) (10 * density), 0, 0);
+            bar.setLayoutParams(params);
+            tvFPS = new TextView(context);
+            tvFPS.setTextColor(Color.WHITE);
+            tvFPS.setTextSize(20);
+            tvFPS.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            tvFPS.setText("0 FPS");
+            bar.addView(tvFPS);
+            tvRenderer = new TextView(context);
+            tvRenderer.setTextColor(0xFFB0BEC5);
+            tvRenderer.setTextSize(11);
+            tvRenderer.setText("OpenGL");
+            bar.addView(tvRenderer);
+            tvGPU = new TextView(context);
+            tvGPU.setTextColor(0xFFB0BEC5);
+            tvGPU.setTextSize(11);
+            tvGPU.setText(GPUInformation.getRenderer(
+                    graphicsDriverConfig.get("version").toString(), context));
+            bar.addView(tvGPU);
+            tvRAM = new TextView(context);
+            tvRAM.setTextColor(Color.WHITE);
+            tvRAM.setTextSize(12);
+            bar.addView(tvRAM);
+            addView(bar);
+        }
+    }""", replace=True)
+edit(fr, """        tvFPS.setText(String.format(Locale.ENGLISH, "%.1f", lastFPS));
+        tvRAM.setText(getAvailableRAM() + " GB Used / " + totalRAM + " Total" + getCpuUsage() + getBatteryTemperature());""",
+     """        if (hudCmod) {
+            tvFPS.setText(String.format(Locale.ENGLISH, "%.1f", lastFPS));
+            tvRAM.setText(getAvailableRAM() + " GB Used / " + totalRAM + " Total");
+        } else {
+            tvFPS.setText(String.format(Locale.ENGLISH, "%.1f FPS", lastFPS));
+            tvRAM.setText("RAM " + getAvailableRAM() + " / " + totalRAM
+                    + getCpuUsage() + getBatteryTemperature());
+        }""", replace=True)
