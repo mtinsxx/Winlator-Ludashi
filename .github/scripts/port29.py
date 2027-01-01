@@ -67,19 +67,28 @@ def row(kind, ident, text=""):
         return (f'<androidx.appcompat.widget.SwitchCompat android:id="@+id/{ident}" '
                 f'android:layout_width="match_parent" android:layout_height="48dp" android:text="{text}" />\n')
     return (f'<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="{text}" />\n'
-            f'<Spinner android:id="@+id/{ident}" android:layout_width="match_parent" android:layout_height="48dp" />\n')
+            f'<Spinner style="@style/ComboBox" android:id="@+id/{ident}" android:layout_width="match_parent" android:layout_height="48dp" />\n')
 
-card = ('\n<LinearLayout android:id="@+id/LLMemoryCard" android:layout_width="match_parent" '
-        'android:layout_height="wrap_content" android:orientation="vertical" android:padding="8dp">\n'
-        + row("switch", "SWMem8gb", "Modo 8 GB")
+card = ('\n<FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content" '
+        'android:layout_marginTop="8dp" android:layout_marginBottom="8dp">\n'
+        '<LinearLayout android:id="@+id/LLMemoryCard" style="@style/FieldSet">\n'
+        + '<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" '
+          'android:orientation="horizontal" android:gravity="center_vertical">\n'
+          '<androidx.appcompat.widget.SwitchCompat android:id="@+id/SWMem8gb" '
+          'android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" '
+          'android:text="Modo 8 GB" />\n'
+          '<ImageView android:id="@+id/BTMemHelp" style="@style/HelpButton" '
+          'android:layout_gravity="center" />\n</LinearLayout>\n'
         + '<LinearLayout android:id="@+id/LLMemPagefile" android:layout_width="match_parent" '
           'android:layout_height="wrap_content" android:orientation="vertical">\n'
         + row("spinner", "SMemPagefileMb", "Pagefile (MB)") + "</LinearLayout>\n"
-        + "</LinearLayout>\n")
+        + "</LinearLayout>\n"
+        + '<TextView style="@style/FieldSetLabel" android:text="Memória" />\n'
+        + "</FrameLayout>\n")
 layout = root / "res/layout/container_detail_fragment.xml"
 t = layout.read_bytes().decode().replace("\r\n", "\n")
-i = t.index('android:id="@+id/LLTabAdvanced"')
-i = t.index(">\n", i) + 2
+i = t.index('@string/dxwrapper')
+i = t.rindex("<LinearLayout", 0, i)
 layout.write_bytes((t[:i] + card + t[i:]).encode())
 
 # 4. load and save the values
@@ -106,6 +115,8 @@ methods = """    private void memorySpinner(View view, int id, String key, Strin
         pagefileBox.setVisibility(modo.isChecked() ? View.VISIBLE : View.GONE);
         modo.setOnCheckedChangeListener((buttonView, isChecked) ->
                 pagefileBox.setVisibility(isChecked ? View.VISIBLE : View.GONE));
+        view.findViewById(R.id.BTMemHelp).setOnClickListener((v) ->
+                new android.app.AlertDialog.Builder(view.getContext()).setTitle("Modo 8 GB").setMessage("Feito pra celular com 8 GB de RAM.\n\nLigado, parte da memória do jogo vai pra um arquivo no armazenamento (o Pagefile), em vez de ocupar só a RAM. Assim, jogo pesado tem menos chance de fechar por falta de memória.\n\nPagefile (MB) é o tamanho máximo desse arquivo: 4096 é um bom começo. Se o jogo continuar fechando, aumenta.\n\nA liberação da memória parada e a compressão são automáticas, não precisa configurar nada.\n\nNo atalho do jogo, o que tu escolher vale só pra esse jogo e manda no container.").setPositiveButton("Entendi", null).show());
     }
 
     private void saveMemoryCard(View view, Container target) {
@@ -123,11 +134,11 @@ i = t.index("    public boolean isEditMode()")
 frag.write_text(t[:i] + methods + t[i:])
 print("Memory card added to 2.9")
 
-# 5. same card in the game shortcut (Advanced tab), overriding the container
+# 5. same card in the game shortcut, after the graphics driver, overriding the container
 layout = root / "res/layout/shortcut_settings_dialog.xml"
 t2 = layout.read_bytes().decode().replace("\r\n", "\n")
-i = t2.index('android:id="@+id/LLTabAdvanced"')
-i = t2.index(">\n", i) + 2
+i = t2.index('@string/dxwrapper')
+i = t2.rindex("<LinearLayout", 0, i)
 layout.write_bytes((t2[:i] + card + t2[i:]).encode())
 
 dlg = java / "contentdialog/ShortcutSettingsDialog.java"
@@ -148,6 +159,8 @@ edit(dlg, "        setOnConfirmCallback(() -> {\n", """        final androidx.ap
         llMemPagefile.setVisibility(swMem8gb.isChecked() ? View.VISIBLE : View.GONE);
         swMem8gb.setOnCheckedChangeListener((buttonView, isChecked) ->
                 llMemPagefile.setVisibility(isChecked ? View.VISIBLE : View.GONE));
+        findViewById(R.id.BTMemHelp).setOnClickListener((v) ->
+                new android.app.AlertDialog.Builder(context).setTitle("Modo 8 GB").setMessage("Feito pra celular com 8 GB de RAM.\n\nLigado, parte da memória do jogo vai pra um arquivo no armazenamento (o Pagefile), em vez de ocupar só a RAM. Assim, jogo pesado tem menos chance de fechar por falta de memória.\n\nPagefile (MB) é o tamanho máximo desse arquivo: 4096 é um bom começo. Se o jogo continuar fechando, aumenta.\n\nA liberação da memória parada e a compressão são automáticas, não precisa configurar nada.\n\nNo atalho do jogo, o que tu escolher vale só pra esse jogo e manda no container.").setPositiveButton("Entendi", null).show());
 
 """)
 edit(dlg, "                // Save all changes to the shortcut\n                shortcut.saveData();\n",
