@@ -18,6 +18,12 @@ jobs:
         run: python3 .github/scripts/nextrix-medir.py
       - name: Apply smart swap (troca inteligente)
         run: python3 .github/scripts/nextrix-troca.py
+      - name: Apply memory layers (camadas)
+        run: python3 .github/scripts/nextrix-camadas.py
+      - name: Apply aux sleep and process names (aux)
+        run: python3 .github/scripts/nextrix-aux.py
+      - name: Apply free-before-launch (liberar antes de lancar)
+        run: python3 .github/scripts/nextrix-liberar.py
       - name: Run Memory Core v0.2.9 host regression suite
         run: bash .github/scripts/test-memory-core.sh
   build-arm64:
@@ -55,12 +61,18 @@ jobs:
         run: python3 .github/scripts/nextrix-medir.py
       - name: Apply smart swap (troca inteligente)
         run: python3 .github/scripts/nextrix-troca.py
+      - name: Apply memory layers (camadas)
+        run: python3 .github/scripts/nextrix-camadas.py
+      - name: Apply aux sleep and process names (aux)
+        run: python3 .github/scripts/nextrix-aux.py
       - name: Apply NEXTRIX theme (etapa 1)
         run: python3 .github/scripts/nextrix-theme.py
       - name: Apply NEXTRIX menu (etapa 2)
         run: python3 .github/scripts/nextrix-menu.py
       - name: Apply NEXTRIX memory card (etapa 3)
         run: python3 .github/scripts/nextrix-memory.py
+      - name: Apply free-before-launch (liberar antes de lancar)
+        run: python3 .github/scripts/nextrix-liberar.py
       - name: Build ARM64 debug APK
         run: >-
           bash gradlew assembleDebug --no-daemon --max-workers=2
