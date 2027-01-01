@@ -116,7 +116,7 @@ methods = """    private void memorySpinner(View view, int id, String key, Strin
         modo.setOnCheckedChangeListener((buttonView, isChecked) ->
                 pagefileBox.setVisibility(isChecked ? View.VISIBLE : View.GONE));
         view.findViewById(R.id.BTMemHelp).setOnClickListener((v) ->
-                new android.app.AlertDialog.Builder(view.getContext()).setTitle("Modo 8 GB").setMessage("Feito pra celular com 8 GB de RAM.\n\nLigado, parte da memória do jogo vai pra um arquivo no armazenamento (o Pagefile), em vez de ocupar só a RAM. Assim, jogo pesado tem menos chance de fechar por falta de memória.\n\nPagefile (MB) é o tamanho máximo desse arquivo: 4096 é um bom começo. Se o jogo continuar fechando, aumenta.\n\nA liberação da memória parada e a compressão são automáticas, não precisa configurar nada.\n\nNo atalho do jogo, o que tu escolher vale só pra esse jogo e manda no container.").setPositiveButton("Entendi", null).show());
+                new android.app.AlertDialog.Builder(view.getContext()).setTitle("Modo 8 GB").setMessage("Feito pra celular com 8 GB de RAM.\\n\\nLigado, parte da memória do jogo vai pra um arquivo no armazenamento (o Pagefile), em vez de ocupar só a RAM. Assim, jogo pesado tem menos chance de fechar por falta de memória.\\n\\nPagefile (MB) é o tamanho máximo desse arquivo: 4096 é um bom começo. Se o jogo continuar fechando, aumenta.\\n\\nA liberação da memória parada e a compressão são automáticas, não precisa configurar nada.\\n\\nNo atalho do jogo, o que tu escolher vale só pra esse jogo e manda no container.").setPositiveButton("Entendi", null).show());
     }
 
     private void saveMemoryCard(View view, Container target) {
@@ -160,7 +160,7 @@ edit(dlg, "        setOnConfirmCallback(() -> {\n", """        final androidx.ap
         swMem8gb.setOnCheckedChangeListener((buttonView, isChecked) ->
                 llMemPagefile.setVisibility(isChecked ? View.VISIBLE : View.GONE));
         findViewById(R.id.BTMemHelp).setOnClickListener((v) ->
-                new android.app.AlertDialog.Builder(context).setTitle("Modo 8 GB").setMessage("Feito pra celular com 8 GB de RAM.\n\nLigado, parte da memória do jogo vai pra um arquivo no armazenamento (o Pagefile), em vez de ocupar só a RAM. Assim, jogo pesado tem menos chance de fechar por falta de memória.\n\nPagefile (MB) é o tamanho máximo desse arquivo: 4096 é um bom começo. Se o jogo continuar fechando, aumenta.\n\nA liberação da memória parada e a compressão são automáticas, não precisa configurar nada.\n\nNo atalho do jogo, o que tu escolher vale só pra esse jogo e manda no container.").setPositiveButton("Entendi", null).show());
+                new android.app.AlertDialog.Builder(context).setTitle("Modo 8 GB").setMessage("Feito pra celular com 8 GB de RAM.\\n\\nLigado, parte da memória do jogo vai pra um arquivo no armazenamento (o Pagefile), em vez de ocupar só a RAM. Assim, jogo pesado tem menos chance de fechar por falta de memória.\\n\\nPagefile (MB) é o tamanho máximo desse arquivo: 4096 é um bom começo. Se o jogo continuar fechando, aumenta.\\n\\nA liberação da memória parada e a compressão são automáticas, não precisa configurar nada.\\n\\nNo atalho do jogo, o que tu escolher vale só pra esse jogo e manda no container.").setPositiveButton("Entendi", null).show());
 
 """)
 edit(dlg, "                // Save all changes to the shortcut\n                shortcut.saveData();\n",
