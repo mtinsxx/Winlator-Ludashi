@@ -43,6 +43,8 @@ jobs:
           targets: aarch64-linux-android
       - name: Restore Memory Core source
         run: bash .github/scripts/prepare-memory-core.sh
+      - name: Apply updated memory library (etapa 4)
+        run: python3 .github/scripts/nextrix-lib.py
       - name: Apply NEXTRIX theme (etapa 1)
         run: python3 .github/scripts/nextrix-theme.py
       - name: Apply NEXTRIX menu (etapa 2)
