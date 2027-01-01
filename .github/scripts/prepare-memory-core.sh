@@ -538,7 +538,7 @@ static void *wm_rel_thread(void *arg) {'''
     sub("        if (dir && ++ticks % 20 == 0) {\n",
         "        ++ticks;\n"
         "        if (!(cz && cz[0] == '0') && avail >= 0 && avail < target && ticks % 4 == 0)\n"
-        "            zram += wm_compress_step(&cursor, 32u << 20);\n"
+        "            zram += wm_compress_step(&cursor, (size_t)(avail < target / 2 ? 128 : avail < target * 2 / 3 ? 64 : 32) << 20);\n"
         "        if (dir && ticks % 20 == 0) {\n")
     sub('ranges=%d released_mb=%zu\\n",', 'ranges=%d released_mb=%zu zram_asked_mb=%zu\\n",')
     sub("n, total >> 20);\n", "n, total >> 20, zram >> 20);\n")
