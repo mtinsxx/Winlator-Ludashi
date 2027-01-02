@@ -24,6 +24,8 @@ jobs:
         run: python3 .github/scripts/nextrix-aux.py
       - name: Apply free-before-launch (liberar antes de lancar)
         run: python3 .github/scripts/nextrix-liberar.py
+      - name: Apply snap scheme (esquema snap)
+        run: python3 .github/scripts/nextrix-snap.py
       - name: Run Memory Core v0.2.9 host regression suite
         run: bash .github/scripts/test-memory-core.sh
   build-arm64:
@@ -73,6 +75,8 @@ jobs:
         run: python3 .github/scripts/nextrix-memory.py
       - name: Apply free-before-launch (liberar antes de lancar)
         run: python3 .github/scripts/nextrix-liberar.py
+      - name: Apply snap scheme (esquema snap)
+        run: python3 .github/scripts/nextrix-snap.py
       - name: Apply stable signing (assinatura estavel)
         run: python3 .github/scripts/nextrix-assinatura.py
       - name: Prepare stable keystore from secrets
