@@ -77,21 +77,37 @@ jobs:
         run: python3 .github/scripts/nextrix-liberar.py
       - name: Apply snap scheme (esquema snap)
         run: python3 .github/scripts/nextrix-snap.py
-      - name: Apply stable signing (assinatura estavel)
-        run: python3 .github/scripts/nextrix-assinatura.py
-      - name: Prepare stable keystore from secrets
+      - name: Assinatura (estavel se houver secrets, senao debug)
         env:
           NEXTRIX_KEYSTORE_B64: ${{ secrets.NEXTRIX_KEYSTORE_B64 }}
           NEXTRIX_KEYSTORE_PASSWORD: ${{ secrets.NEXTRIX_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "${NEXTRIX_KEYSTORE_B64}" ] || [ -z "${NEXTRIX_KEYSTORE_PASSWORD}" ]; then
-            echo "::error::Secrets de assinatura ausentes (NEXTRIX_KEYSTORE_B64 / NEXTRIX_KEYSTORE_PASSWORD). Rode uma vez o workflow 'Gerar chave de assinatura (uma vez)' antes deste build. Sem isso o APK sairia com assinatura aleatoria e exigiria desinstalar."
-            exit 1
+          if [ -n "${NEXTRIX_KEYSTORE_B64}" ] && [ -n "${NEXTRIX_KEYSTORE_PASSWORD}" ]; then
+            python3 .github/scripts/nextrix-assinatura.py
+            printf '%s' "$NEXTRIX_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nextrix.p12"
+            chmod 600 "$RUNNER_TEMP/nextrix.p12"
+            echo "LUDASHI_KEYSTORE_PATH=$RUNNER_TEMP/nextrix.p12" >> "$GITHUB_ENV"
+            echo "NEXTRIX_SIGNING_MODE=stable" >> "$GITHUB_ENV"
+            echo "Assinatura estavel: secrets presentes, APK instala por cima dos builds com a mesma chave." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Secrets de assinatura ausentes ou incompletos. Compilando com a chave debug deste runner pra nao travar o teste. Este APK pode exigir desinstalar o anterior antes de instalar. O setup da chave estavel vira opcional depois: workflow 'Gerar chave de assinatura (uma vez)'."
+            echo "Assinatura debug do runner (sem secrets): pode exigir desinstalar o APK anterior antes de instalar este." | tee -a "$GITHUB_STEP_SUMMARY"
+            python3 - <<'PY'
+          import pathlib
+          gradle = pathlib.Path("app/build.gradle")
+          text = gradle.read_text(encoding="utf-8")
+          anchor = "        versionCode 68\n"
+          if "68000 +" in text:
+              print("versionCode por run ja aplicado")
+          elif anchor in text:
+              gradle.write_text(text.replace(anchor, "        versionCode 68000 + (System.getenv(\"GITHUB_RUN_NUMBER\")?.isInteger() ? System.getenv(\"GITHUB_RUN_NUMBER\").toInteger() : 0)\n", 1), encoding="utf-8")
+              print("versionCode por run aplicado (fallback debug, sem signingConfig estavel)")
+          else:
+              print("::warning::Ancora versionCode 68 nao encontrada; seguindo sem subir versionCode.")
+          PY
+            echo "NEXTRIX_SIGNING_MODE=debug" >> "$GITHUB_ENV"
           fi
-          printf '%s' "$NEXTRIX_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nextrix.p12"
-          chmod 600 "$RUNNER_TEMP/nextrix.p12"
-          echo "LUDASHI_KEYSTORE_PATH=$RUNNER_TEMP/nextrix.p12" >> "$GITHUB_ENV"
       - name: Build ARM64 debug APK
         env:
           LUDASHI_STORE_PASSWORD: ${{ secrets.NEXTRIX_KEYSTORE_PASSWORD }}
@@ -126,6 +142,13 @@ jobs:
           mkdir -p dist
           cp "$APK" dist/Winlator-Ludashi-8GB-Memory-Core-v0.2.9-arm64.apk
           sha256sum dist/*.apk | tee dist/SHA256SUMS.txt
+          if [ "${NEXTRIX_SIGNING_MODE:-debug}" = "stable" ]; then
+            echo "Assinatura estavel (secrets presentes): instala por cima dos builds com a mesma chave." > dist/ASSINATURA.txt
+          else
+            echo "::warning::APK com assinatura debug do runner (sem secrets). Pode exigir desinstalar o anterior antes de instalar."
+            echo "Assinatura debug do runner (sem secrets): pode exigir desinstalar o APK anterior antes de instalar este. Setup da chave estavel e opcional depois." > dist/ASSINATURA.txt
+          fi
+          cat dist/ASSINATURA.txt
       - name: Upload ARM64 APK
         uses: actions/upload-artifact@v4
         with:
@@ -133,5 +156,6 @@ jobs:
           path: |
             dist/*.apk
             dist/SHA256SUMS.txt
+            dist/ASSINATURA.txt
           if-no-files-found: error
           retention-days: 30
