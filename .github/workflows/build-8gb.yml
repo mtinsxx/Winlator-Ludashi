@@ -135,8 +135,9 @@ jobs:
               print(f"Verified {target}: {info.file_size} bytes")
           PY
           BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-          "$BT/apksigner" verify --print-certs "$APK" | grep -E 'Signer #1 certificate (DN|SHA-256)'
-          BADGING="$("$BT/aapt" dump badging "$APK" | head -1)"
+          CERTS="$("$BT/apksigner" verify --print-certs "$APK")"
+          echo "$CERTS" | grep -Ei 'certificate (DN|SHA-256)' || echo "$CERTS"
+          BADGING="$("$BT/aapt" dump badging "$APK" | awk 'NR==1')"
           echo "$BADGING"
           echo "$BADGING" | grep -q "package: name='com.winlator.cmod'"
           mkdir -p dist
