@@ -21,13 +21,13 @@ import sys
 
 ROOT = pathlib.Path.cwd()
 GPL = ROOT / "app/src/main/java/com/winlator/cmod/xenvironment/components/GuestProgramLauncherComponent.java"
-MARKER = "nextrix-snap v2"
+MARKER = "nextrix-snap v3"
 
-HELPER = '''    /* nextrix-snap v2: um numero so nos tres lugares - heap Wrapper =
+HELPER = '''    /* nextrix-snap v3: um numero so nos tres lugares - heap Wrapper =
        heap Quasar = teto imposto = 75% do MemTotal (5.418 MB no
        S24 FE), sem teto de 5120. Divergente e sobrescrito e logado.
        WINLATOR_MEM_SNAP=0 desliga; WINLATOR_MEM_HEAP_MB forca o numero. */
-    private static void nextrixSnap(java.util.Map<String, String> execEnvVars,
+    private static void nextrixSnap(EnvVars execEnvVars,
                                     java.io.File stateDir, boolean memPagefile) {
         try {
             if (!memPagefile) return;
@@ -47,8 +47,10 @@ HELPER = '''    /* nextrix-snap v2: um numero so nos tres lugares - heap Wrapper
                 } catch (Exception ignored) {}
             }
             if (heapMb <= 0) return;
-            String oldWrapper = execEnvVars.put("WRAPPER_VMEM_MAX_SIZE", String.valueOf(heapMb));
-            String oldRadv = execEnvVars.put("RADV_XCLIPSE_HEAP_MB", String.valueOf(heapMb));
+            String oldWrapper = execEnvVars.get("WRAPPER_VMEM_MAX_SIZE");
+            execEnvVars.put("WRAPPER_VMEM_MAX_SIZE", String.valueOf(heapMb));
+            String oldRadv = execEnvVars.get("RADV_XCLIPSE_HEAP_MB");
+            execEnvVars.put("RADV_XCLIPSE_HEAP_MB", String.valueOf(heapMb));
             stateDir.mkdirs();
             try (java.io.FileOutputStream out = new java.io.FileOutputStream(
                     new java.io.File(stateDir, "launcher.txt"), true)) {
@@ -84,7 +86,7 @@ def main():
         end = gpl.index(HELPER_ANCHOR)
         gpl = gpl[:start] + HELPER + gpl[end:]
         GPL.write_text(gpl, encoding="utf-8")
-        print("nextrix-snap: atualizado pra v2 (um numero so)")
+        print("nextrix-snap: atualizado pra v3 (um numero so, tipo EnvVars)")
         return 0
     checks = [
         (gpl, HELPER_ANCHOR, 1, "execGuestProgram"),
